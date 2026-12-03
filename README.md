@@ -1,6 +1,8 @@
 # Aether Desktop
 
-Aether Desktop 是给 Windows 11 用的桌面整理工具。它把常用应用、正在运行的窗口和一批系统开关收进底部 Dock，再配一个 `Alt+Space` 的启动台，以及天气、时钟、日历、性能、待办这类可以摆在桌面上的小组件。程序运行在自己的透明窗口里，不替换 Explorer，也不修改系统文件。
+[简体中文](README.md) · [English](README.en.md) · [日本語](README.ja.md)
+
+Aether Desktop 是给 Windows 10 和 Windows 11 用的桌面整理工具。它把常用应用、正在运行的窗口和一批系统开关收进底部 Dock，再配一个 `Alt+Space` 的启动台，以及天气、时钟、日历、性能、待办这类可以摆在桌面上的小组件。程序运行在自己的透明窗口里，不替换 Explorer，也不修改系统文件。
 
 当前版本 1.1.53，基于 Electron 45；窗口、托盘、音频、无线和传感器这些系统接口由 `app/native` 里的 C# helper 补齐。
 
@@ -17,7 +19,7 @@ Aether Desktop 是给 Windows 11 用的桌面整理工具。它把常用应用�
 
 ## 系统要求
 
-- Windows 11 22H2 及以上，x64。
+- Windows 10 LTSB 及以上，x64；Windows 11 也可以运行。
 - Node.js 20 或更高版本，npm。
 - 编译原生 helper 需要 .NET Framework 4.x（Windows 自带 `csc.exe`）。
 - Aether 不要求安装 Clash。代理面板只在检测到兼容客户端时可用。
@@ -118,7 +120,7 @@ designs/brand-production-v1.0.1/  正式品牌图标
 
 ## 已知限制
 
-- 只在 Windows 11 x64 上验证过，ARM64 没有测试。
+- 主要在 Windows 11 x64 上验证；Windows 10 LTSB 可以启动。其他 Windows 10 版本和 ARM64 没有逐一测试。
 - QQ、微信、MuMu、UU远程等应用的唤醒和关闭依赖 Windows UI Automation 与具体客户端版本，客户端大版本更新后可能需要调整。
 - TUN 能否使用取决于代理内核和系统权限，Aether 只负责调用控制接口。
 - 隐藏任务栏、托盘访问和全屏判定在不同 Windows 版本、缩放比例和多显示器组合下可能有差异。
