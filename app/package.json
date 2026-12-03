@@ -1,0 +1,61 @@
+{
+  "name": "aether-desktop",
+  "version": "1.1.53",
+  "private": true,
+  "description": "Aether Desktop：Windows 桌面 Dock、启动台与桌面组件",
+  "author": "Aether Desktop",
+  "license": "SEE LICENSE IN ../LICENSE.md",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "node scripts/build-portable.js multi",
+    "dist:one": "node scripts/build-portable.js one",
+    "dist:multi": "node scripts/build-portable.js multi",
+    "installer": "node scripts/build-installer.js multi",
+    "installer:one": "node scripts/build-installer.js one",
+    "installer:multi": "node scripts/build-installer.js multi"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.0",
+    "electron": "45.2.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "app.lumen.desktop",
+    "productName": "Aether Desktop Multi",
+    "artifactName": "${productName}-Setup-${version}.${ext}",
+    "directories": {
+      "output": "../dist/installer-multi"
+    },
+    "files": [
+      "electron/**/*",
+      "assets/**/*",
+      "desktop.html",
+      "package.json",
+      "!README.md",
+      "!capture.png",
+      "!build{,/**/*}",
+      "!scripts/**/*",
+      "!native/**/*",
+      "!node_modules/**/*"
+    ],
+    "win": {
+      "icon": "assets/icon.ico",
+      "executableName": "Aether Desktop Multi"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Aether Desktop Multi",
+      "include": "build/installer-multi.nsh",
+      "installerLanguages": [
+        "zh_CN",
+        "en_US"
+      ],
+      "deleteAppDataOnUninstall": true
+    }
+  }
+}

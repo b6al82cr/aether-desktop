@@ -1,0 +1,12 @@
+{
+  "name": "aether-desktop-workspace",
+  "version": "1.1.53",
+  "private": true,
+  "description": "Aether Desktop workspace",
+  "license": "SEE LICENSE IN LICENSE.md",
+  "scripts": {
+    "start": "npm --prefix app start",
+    "setup": "npm --prefix app install --no-audit --no-fund",
+    "dist": "npm --prefix app run dist"
+  }
+}

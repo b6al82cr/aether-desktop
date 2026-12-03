@@ -1,0 +1,28 @@
+# Dependencies
+app/node_modules/
+node_modules/
+
+# Build outputs
+dist/
+dist-*/
+app/dist/
+app/capture.png
+app/desktop.html
+
+# Generated native helpers and icon bundles
+app/native/LumenSystem.exe
+app/native/LumenSystemOne.exe
+app/native/LumenWin32.exe
+app/assets/LumenSystem.exe
+app/assets/LumenSystemOne.exe
+app/assets/LumenWin32.exe
+app/assets/icon.ico
+
+# Verification artifacts and temporary files
+.verification/
+.updates/
+.uploads/
+.screenshots/
+.trae-html-share-packages/
+*.log
+*.tmp
