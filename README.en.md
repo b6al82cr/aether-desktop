@@ -81,7 +81,7 @@ Click the running drawer button on the right side of the Dock. A two-column pane
 
 ### Software updates
 
-Software updates sit at the top of Settings → System. After launch, Aether checks GitHub Releases for a newer version. When one exists, the settings icon in the Dock turns red and shows a red dot. Open Settings → System and click "Update to x.y.z". Aether downloads the installer for the edition you run, quits, installs it silently and starts again.
+Software updates sit at the top of Settings → System. After launch, Aether reads the latest version from GitHub Releases. When a newer one exists, the settings icon in the Dock turns red and shows a red dot. Open Settings → System and click "Download" to open the release page, where you can pick the One or Multi installer.
 
 ### Network proxy
 

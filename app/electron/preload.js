@@ -26,14 +26,10 @@ contextBridge.exposeInMainWorld('lumenDesktop', {
   downloadProxyClient: () => ipcRenderer.invoke('system:proxyClientDownload'),
   checkForUpdates: () => ipcRenderer.invoke('update:check'),
   getUpdateState: () => ipcRenderer.invoke('update:state'),
-  installUpdate: () => ipcRenderer.invoke('update:install'),
+  openUpdatePage: () => ipcRenderer.invoke('update:page'),
   onUpdateStatus: (callback) => {
     if (typeof callback !== 'function') return;
     ipcRenderer.on('lumen:update-status', (event, data) => callback(data));
-  },
-  onUpdateProgress: (callback) => {
-    if (typeof callback !== 'function') return;
-    ipcRenderer.on('lumen:update-progress', (event, data) => callback(data));
   },
   showDesktop: () => ipcRenderer.invoke('system:showDesktop'),
   getWifiNetworks: () => ipcRenderer.invoke('system:wifiNetworks'),

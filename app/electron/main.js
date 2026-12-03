@@ -9,7 +9,7 @@ const { deriveRuntimePolicy } = require('./runtime-policy');
 const { createQqProfileAllocator, parseProcessInventory } = require('./qq-profile-allocation');
 const {connectBluetoothDevice,closeBluetoothConnections}=require('./bluetooth-actions');
 const { closeMuMu } = require('./mumu-lifecycle');
-const { normalizeVersion, compareVersions, pickAsset, buildInstallScript } = require('./updater');
+const { normalizeVersion, compareVersions } = require('./updater');
 const qqProfileAllocator = createQqProfileAllocator();
 let bluetoothActionBusy=false;
 let qqActivationBusy=false;
@@ -75,17 +75,9 @@ if (process.platform === 'win32') app.setAppUserModelId(APP_ID);
 
 const UPDATE_OWNER = 'b6al82cr';
 const UPDATE_REPO = 'aether-desktop';
-const UPDATE_API_URL = `https://api.github.com/repos/${UPDATE_OWNER}/${UPDATE_REPO}/releases/latest`;
+const UPDATE_RELEASES_URL = `https://github.com/${UPDATE_OWNER}/${UPDATE_REPO}/releases.atom`;
+const UPDATE_FALLBACK_URL = `https://github.com/${UPDATE_OWNER}/${UPDATE_REPO}/releases`;
 const UPDATE_CHECK_INTERVAL = 6 * 60 * 60 * 1000;
-const UPDATE_DOWNLOAD_TIMEOUT = 15 * 60 * 1000;
-const UPDATE_IDLE_TIMEOUT = 60 * 1000;
-const UPDATE_ALLOWED_HOSTS = new Set([
-  'github.com',
-  'api.github.com',
-  'objects.githubusercontent.com',
-  'release-assets.githubusercontent.com',
-  'github-releases.githubusercontent.com'
-]);
 
 if (CAPTURE_MODE) {
   try {
@@ -125,7 +117,6 @@ let tray = null;
 let isQuitting = false;
 
 let updateCheckPromise = null;
-let updateDownloadBusy = false;
 let updateAutoTimer = null;
 let updateStartTimer = null;
 const updateState = {
@@ -133,13 +124,9 @@ const updateState = {
   available: false,
   currentVersion: app.getVersion(),
   latestVersion: '',
-  assetName: '',
-  assetUrl: '',
-  assetSize: 0,
   pageUrl: '',
   checkedAt: 0,
-  error: '',
-  installable: PACKAGED && !process.env.PORTABLE_EXECUTABLE_DIR
+  error: ''
 };
 
 let panelsOpen = false;
@@ -4106,11 +4093,9 @@ function updatePayload() {
     available: updateState.available,
     currentVersion: updateState.currentVersion,
     latestVersion: updateState.latestVersion,
-    assetName: updateState.assetName,
     pageUrl: updateState.pageUrl,
     checkedAt: updateState.checkedAt,
-    error: updateState.error,
-    installable: updateState.installable
+    error: updateState.error
   };
 }
 
@@ -4122,27 +4107,11 @@ function notifyUpdateState() {
   }
 }
 
-function sendUpdateProgress(received, total) {
-  if (!dockWindow || dockWindow.isDestroyed()) return;
-  const percent = total > 0 ? Math.min(100, Math.round((received / total) * 100)) : 0;
-  try {
-    dockWindow.webContents.send('lumen:update-progress', { received, total, percent });
-  } catch (error) {}
-}
-
-function isTrustedUpdateUrl(value) {
-  try {
-    const url = new URL(String(value || ''));
-    return url.protocol === 'https:' && UPDATE_ALLOWED_HOSTS.has(url.hostname);
-  } catch (error) {
-    return false;
-  }
-}
-
-function fetchJson(url, timeoutMs = 15000) {
+// 读取 GitHub 的 releases Atom 源。它和普通页面一样，不受 api.github.com
+// 未登录额度限制；共享代理下也能稳定检查。
+function fetchLatestReleaseFeed(timeoutMs = 15000) {
   return new Promise((resolve, reject) => {
-    const request = net.request({ url, method: 'GET', redirect: 'follow' });
-    request.setHeader('Accept', 'application/vnd.github+json');
+    const request = net.request({ url: UPDATE_RELEASES_URL, method: 'GET' });
     request.setHeader('User-Agent', `Aether-Desktop/${app.getVersion()}`);
     let settled = false;
     const finish = (error, value) => {
@@ -4157,17 +4126,14 @@ function fetchJson(url, timeoutMs = 15000) {
       finish(new Error('timeout'));
     }, timeoutMs);
     request.on('response', response => {
-      const status = response.statusCode;
-      if (status === 404) {
-        const error = new Error('no-release');
-        error.code = 'no-release';
-        try { response.resume(); } catch (inner) {}
-        finish(error);
+      if (response.statusCode === 404) {
+        try { response.resume(); } catch (error) {}
+        finish(null, { tag: '', pageUrl: UPDATE_FALLBACK_URL });
         return;
       }
-      if (status < 200 || status >= 300) {
-        try { response.resume(); } catch (inner) {}
-        finish(new Error(`http ${status}`));
+      if (response.statusCode !== 200) {
+        try { response.resume(); } catch (error) {}
+        finish(new Error(`http ${response.statusCode}`));
         return;
       }
       let body = '';
@@ -4179,122 +4145,28 @@ function fetchJson(url, timeoutMs = 15000) {
         }
       });
       response.on('end', () => {
-        try { finish(null, JSON.parse(body)); } catch (error) { finish(new Error('invalid json')); }
+        const start = body.search(/<entry[\s>]/i);
+        if (start < 0) {
+          finish(null, { tag: '', pageUrl: UPDATE_FALLBACK_URL });
+          return;
+        }
+        const entry = body.slice(start, start + 4000);
+        const match = entry.match(/\/releases\/tag\/([^"'<>\s]+)/i);
+        if (!match) {
+          finish(new Error('missing release tag'));
+          return;
+        }
+        const tag = decodeURIComponent(match[1]);
+        finish(null, {
+          tag,
+          pageUrl: `https://github.com/${UPDATE_OWNER}/${UPDATE_REPO}/releases/tag/${encodeURIComponent(tag)}`
+        });
       });
       response.on('error', finish);
     });
     request.on('error', finish);
     request.end();
   });
-}
-
-function downloadUpdateFile(url, destination) {
-  return new Promise((resolve, reject) => {
-    const request = net.request({ url, method: 'GET', redirect: 'follow' });
-    request.setHeader('User-Agent', `Aether-Desktop/${app.getVersion()}`);
-    let settled = false;
-    let output = null;
-    let lastTick = Date.now();
-    let lastReport = 0;
-    let received = 0;
-    let total = 0;
-    const cleanup = () => {
-      clearInterval(watchdog);
-      clearTimeout(deadline);
-    };
-    const fail = error => {
-      if (settled) return;
-      settled = true;
-      cleanup();
-      try { request.abort(); } catch (inner) {}
-      try { if (output) output.destroy(); } catch (inner) {}
-      reject(error);
-    };
-    const watchdog = setInterval(() => {
-      if (Date.now() - lastTick > UPDATE_IDLE_TIMEOUT) fail(new Error('download stalled'));
-    }, 10000);
-    const deadline = setTimeout(() => fail(new Error('download timeout')), UPDATE_DOWNLOAD_TIMEOUT);
-    request.on('response', response => {
-      if (response.statusCode !== 200) {
-        try { response.resume(); } catch (error) {}
-        fail(new Error(`download http ${response.statusCode}`));
-        return;
-      }
-      total = Number(response.headers['content-length'] || 0) || 0;
-      try {
-        fs.mkdirSync(path.dirname(destination), { recursive: true });
-        output = fs.createWriteStream(destination);
-      } catch (error) {
-        fail(error);
-        return;
-      }
-      output.on('error', fail);
-      response.on('data', chunk => {
-        if (settled) return;
-        lastTick = Date.now();
-        received += chunk.length;
-        if (output && !output.write(chunk)) {
-          response.pause();
-          output.once('drain', () => response.resume());
-        }
-        if (Date.now() - lastReport > 200) {
-          lastReport = Date.now();
-          sendUpdateProgress(received, total);
-        }
-      });
-      response.on('end', () => {
-        if (settled) return;
-        output.end(() => {
-          if (settled) return;
-          if (total && received !== total) {
-            fail(new Error('download incomplete'));
-            return;
-          }
-          settled = true;
-          cleanup();
-          sendUpdateProgress(received, total || received);
-          resolve({ received, total });
-        });
-      });
-      response.on('error', fail);
-    });
-    request.on('error', fail);
-    request.end();
-  });
-}
-
-function applyLatestRelease(release) {
-  const currentVersion = app.getVersion();
-  const latestVersion = normalizeVersion(release && release.tag_name);
-  if (!latestVersion) throw new Error('invalid release');
-  updateState.currentVersion = currentVersion;
-  updateState.latestVersion = latestVersion;
-  updateState.pageUrl = typeof release.html_url === 'string' ? release.html_url : '';
-  updateState.checkedAt = Date.now();
-  updateState.error = '';
-  if (compareVersions(latestVersion, currentVersion) <= 0) {
-    updateState.status = 'latest';
-    updateState.available = false;
-    updateState.assetName = '';
-    updateState.assetUrl = '';
-    updateState.assetSize = 0;
-    return;
-  }
-  const asset = pickAsset(release.assets, EDITION_CONFIG.productName, latestVersion);
-  if (!asset || !isTrustedUpdateUrl(asset.url)) {
-    updateState.status = 'error';
-    updateState.available = false;
-    updateState.assetName = '';
-    updateState.assetUrl = '';
-    updateState.assetSize = 0;
-    updateState.error = 'no-asset';
-    return;
-  }
-  updateState.status = 'available';
-  updateState.available = true;
-  updateState.assetName = asset.name;
-  updateState.assetUrl = asset.url;
-  updateState.assetSize = asset.size;
 }
 
 function checkForUpdates(options = {}) {
@@ -4305,22 +4177,27 @@ function checkForUpdates(options = {}) {
   }
   updateCheckPromise = (async () => {
     try {
-      applyLatestRelease(await fetchJson(UPDATE_API_URL));
+      const latest = await fetchLatestReleaseFeed();
+      const latestVersion = normalizeVersion(latest.tag);
+      if (latest.tag && !latestVersion) throw new Error('invalid release tag');
+      updateState.checkedAt = Date.now();
+      updateState.pageUrl = latest.pageUrl;
+      updateState.error = '';
+      if (!latestVersion || compareVersions(latestVersion, app.getVersion()) <= 0) {
+        updateState.status = 'latest';
+        updateState.available = false;
+        updateState.latestVersion = latestVersion || app.getVersion();
+      } else {
+        updateState.status = 'available';
+        updateState.available = true;
+        updateState.latestVersion = latestVersion;
+      }
     } catch (error) {
       updateState.checkedAt = Date.now();
       updateState.available = false;
-      updateState.assetName = '';
-      updateState.assetUrl = '';
-      updateState.assetSize = 0;
-      if (error && error.code === 'no-release') {
-        updateState.status = 'latest';
-        updateState.latestVersion = app.getVersion();
-        updateState.error = '';
-      } else {
-        updateState.status = 'error';
-        updateState.error = error && error.message ? String(error.message).slice(0, 120) : 'network';
-        diagLog('warn', 'update', `检查更新失败: ${updateState.error}`);
-      }
+      updateState.status = 'error';
+      updateState.error = error && error.message ? String(error.message).slice(0, 120) : 'network';
+      diagLog('warn', 'update', `检查更新失败: ${updateState.error}`);
     } finally {
       updateCheckPromise = null;
     }
@@ -4330,52 +4207,19 @@ function checkForUpdates(options = {}) {
   return updateCheckPromise;
 }
 
-async function installUpdate() {
-  if (updateDownloadBusy) return { ok: false, error: 'busy' };
-  if (!updateState.available || !updateState.assetUrl) return { ok: false, error: 'no-update' };
-  if (!updateState.installable) return { ok: false, error: 'not-installed' };
-  if (!isTrustedUpdateUrl(updateState.assetUrl)) return { ok: false, error: 'bad-url' };
-  updateDownloadBusy = true;
-  const updateDir = path.join(process.env.TEMP || app.getPath('temp'), `aether-desktop-update-${EDITION}`);
-  const installerPath = path.join(updateDir, `${EDITION_CONFIG.productName}-Setup-${updateState.latestVersion}.exe`);
-  try {
-    try { fs.rmSync(updateDir, { recursive: true, force: true }); } catch (error) {}
-    fs.mkdirSync(updateDir, { recursive: true });
-    diagLog('info', 'update', `开始下载 ${updateState.assetName || updateState.assetUrl}`);
-    await downloadUpdateFile(updateState.assetUrl, installerPath);
-    const stat = fs.statSync(installerPath);
-    if (stat.size < 1024 * 1024) throw new Error('installer too small');
-    const handle = fs.openSync(installerPath, 'r');
-    const magic = Buffer.alloc(2);
-    try { fs.readSync(handle, magic, 0, 2, 0); } finally { fs.closeSync(handle); }
-    if (magic.toString('latin1') !== 'MZ') throw new Error('not an executable');
-    const scriptPath = path.join(process.env.TEMP || app.getPath('temp'), `aether-update-${process.pid}.cmd`);
-    fs.writeFileSync(scriptPath, buildInstallScript({
-      installerPath,
-      appPath: process.execPath,
-      installerDir: updateDir
-    }), 'utf8');
-    const child = spawn('cmd.exe', ['/d', '/c', scriptPath], { detached: true, stdio: 'ignore', windowsHide: true });
-    child.on('error', () => {});
-    child.unref();
-    updateState.status = 'installing';
-    updateState.error = '';
-    notifyUpdateState();
-    diagLog('info', 'update', `安装程序已启动 ${installerPath}`);
-    setTimeout(() => {
-      isQuitting = true;
-      app.quit();
-    }, 700);
-    return { ok: true };
-  } catch (error) {
-    updateState.status = 'error';
-    updateState.error = error && error.message ? String(error.message).slice(0, 120) : 'download';
-    updateDownloadBusy = false;
-    diagLog('warn', 'update', `更新失败: ${updateState.error}`);
-    notifyUpdateState();
-    try { fs.rmSync(installerPath, { force: true }); } catch (cleanupError) {}
-    return { ok: false, error: updateState.error };
-  }
+function openUpdatePage() {
+  const url = updateState.pageUrl || UPDATE_FALLBACK_URL;
+  if (!/^https:\/\/github\.com\//i.test(url)) return { ok: false };
+  return shell.openExternal(url).then(() => ({ ok: true })).catch(() => {
+    try {
+      const child = spawn('explorer.exe', [url], { detached: true, stdio: 'ignore' });
+      child.on('error', () => {});
+      child.unref();
+      return { ok: true };
+    } catch (error) {
+      return { ok: false };
+    }
+  });
 }
 
 function startUpdateWatcher() {
@@ -4737,7 +4581,7 @@ function registerIpc() {
   });
   ipcMain.handle('update:state', () => updatePayload());
   ipcMain.handle('update:check', () => checkForUpdates({ force: true }));
-  ipcMain.handle('update:install', () => installUpdate());
+  ipcMain.handle('update:page', () => openUpdatePage());
   // QQ 的 Windows 通知 payload 里带 ntqq-notification://launch，由 QQ 自己的
   // 协议处理器打开对应账号/会话。只允许这个前缀，避免通知内容注入任意 URI。
   ipcMain.handle('apps:openNotificationLaunch', (event, uri) => {

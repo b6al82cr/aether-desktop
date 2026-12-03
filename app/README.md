@@ -48,13 +48,13 @@ npm run installer:multi
 
 ## 发布更新
 
-设置里的“软件更新”读取 `b6al82cr/aether-desktop` 的 GitHub Releases。发版时：
+设置里的“软件更新”读取 `b6al82cr/aether-desktop/releases.atom`，不调用 GitHub API，也不受未登录请求的额度限制。发版时：
 
 1. 同时修改 `app/package.json` 和根目录 `package.json` 的版本号。
 2. 构建 One 与 Multi 两个安装包。
-3. 创建 tag（例如 `v1.2.0`）并发布 Release，上传两个安装包。上传时建议把文件名写成 `Aether-Desktop-One-Setup-<版本>.exe` 和 `Aether-Desktop-Multi-Setup-<版本>.exe`；GitHub 会把空格换成点，客户端匹配时会忽略空格、点和连字符。
+3. 创建 tag（例如 `v1.2.0`）并发布 Release，上传两个安装包；文件名用 `Aether-Desktop-One-Setup-<版本>.exe` 和 `Aether-Desktop-Multi-Setup-<版本>.exe`。
 
-只有当 Release 的版本高于当前版本时才会提示更新；找不到对应 edition 的安装包会显示错误，不会下载别的文件。
+只有当 Release 的版本高于当前版本时才会提示更新；设置页的“下载”按钮会打开对应的 Release 页面。
 
 ## 许可证
 

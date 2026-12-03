@@ -2664,10 +2664,8 @@ const state = {
   settingsPage:'desktop',
   updateStatus:'idle',
   updateAvailable:false,
-  updateInstallable:true,
   updateCurrentVersion:'',
   updateLatest:'',
-  updatePercent:0,
   updateError:'',
   category:'all',
   query:'',
@@ -3675,19 +3673,10 @@ for(const [zh,en,ja] of [
   ['正在检查…','Checking…','確認中…'],
   ['正在检查新版本…','Checking for updates…','新しいバージョンを確認しています…'],
   ['已是最新版本。','You are up to date.','最新バージョンです。'],
-  ['点击右侧按钮即可下载并安装。','Use the button on the right to download and install it.','右側のボタンからダウンロードしてインストールできます。'],
-  ['当前版本需要手动下载。','This build needs a manual download.','このビルドは手動でダウンロードする必要があります。'],
-  ['正在下载更新…','Downloading the update…','アップデートをダウンロードしています…'],
-  ['正在下载更新','Downloading update','アップデートをダウンロード中'],
-  ['正在下载…','Downloading…','ダウンロード中…'],
-  ['正在下载','Downloading','ダウンロード中'],
-  ['正在安装…','Installing…','インストール中…'],
-  ['下载完成，正在退出并安装新版本…','Download complete. Quitting to install the update…','ダウンロードが完了しました。終了してアップデートをインストールします…'],
+  ['下载','Download','ダウンロード'],
+  ['无法打开发布页','Could not open the releases page','Releases ページを開けませんでした'],
   ['更新失败，请检查网络后重试。','Update failed. Check your connection and try again.','更新に失敗しました。ネットワークを確認して再試行してください。'],
-  ['新版本已发布，但没有找到当前版本的安装包。','A new version was published, but no installer matches this edition.','新しいバージョンが公開されていますが、このエディション用のインストーラーが見つかりません。'],
   ['启动后会自动检查新版本。','Updates are checked automatically after launch.','起動後に新しいバージョンを自動で確認します。'],
-  ['更新到','Update to','アップデート'],
-  ['请手动下载','Download manually','手動でダウンロード'],
   ['重试','Retry','再試行'],
   ['浏览器原型无法检查更新。','Updates cannot be checked in the browser prototype.','ブラウザ版ではアップデートを確認できません。'],
   ['设置（有可用更新）','Settings (update available)','設定（アップデートあり）']
@@ -9764,21 +9753,11 @@ function updateStatusLabel(){
   switch(state.updateStatus){
     case 'checking': return tr('正在检查新版本…');
     case 'latest': return tr('已是最新版本。');
-    case 'available': {
-      const message = state.updateInstallable
-        ? tr('点击右侧按钮即可下载并安装。')
-        : tr('当前版本需要手动下载。');
-      if(state.language === 'en') return `Version ${latest} is available. ${message}`;
-      if(state.language === 'ja') return `バージョン ${latest} が公開されています。${message}`;
-      return `发现新版本 ${latest}，${message}`;
-    }
-    case 'downloading': return state.updatePercent > 0
-      ? `${tr('正在下载更新')} ${state.updatePercent}%`
-      : tr('正在下载更新…');
-    case 'installing': return tr('下载完成，正在退出并安装新版本…');
-    case 'error': return state.updateError === 'no-asset'
-      ? tr('新版本已发布，但没有找到当前版本的安装包。')
-      : tr('更新失败，请检查网络后重试。');
+    case 'available':
+      if(state.language === 'en') return `Version ${latest} is available. Click Download to open the Releases page.`;
+      if(state.language === 'ja') return `バージョン ${latest} が公開されています。右側の「ダウンロード」から Releases ページを開けます。`;
+      return tr(`发现新版本 ${latest}，点右侧“下载”打开 Releases 页面。`);
+    case 'error': return tr('检查更新失败，请检查网络后重试。');
     default:
       return updateBridgeReady() ? tr('启动后会自动检查新版本。') : tr('浏览器原型无法检查更新。');
   }
@@ -9802,20 +9781,9 @@ function refreshUpdateRow(){
   if(state.updateStatus === 'checking'){
     button.disabled = true;
     button.textContent = tr('正在检查…');
-  }else if(state.updateStatus === 'downloading'){
-    button.disabled = true;
-    button.textContent = state.updatePercent > 0 ? `${tr('正在下载')} ${state.updatePercent}%` : tr('正在下载…');
-  }else if(state.updateStatus === 'installing'){
-    button.disabled = true;
-    button.textContent = tr('正在安装…');
-  }else if(state.updateStatus === 'available' && state.updateInstallable){
-    button.classList.add('primary');
-    button.textContent = state.language === 'ja'
-      ? `${state.updateLatest} に更新`
-      : `${tr('更新到')} ${state.updateLatest}`;
   }else if(state.updateStatus === 'available'){
-    button.disabled = true;
-    button.textContent = tr('请手动下载');
+    button.classList.add('primary');
+    button.textContent = tr('下载');
   }else if(state.updateStatus === 'error'){
     button.textContent = tr('重试');
   }else{
@@ -9833,23 +9801,13 @@ function applyUpdateState(data){
   const wasAvailable = Boolean(state.updateAvailable);
   state.updateStatus = typeof data.status === 'string' ? data.status : 'idle';
   state.updateAvailable = Boolean(data.available);
-  state.updateInstallable = data.installable !== false;
   state.updateCurrentVersion = data.currentVersion || state.updateCurrentVersion;
   state.updateLatest = data.latestVersion || '';
   state.updateError = data.error || '';
   syncEditionLabel();
-  if(state.updateStatus !== 'downloading') state.updatePercent = 0;
   if(wasAvailable !== state.updateAvailable && IS_DOCK_LAYER){
     try{ renderDock(); }catch(error){}
   }
-  if(state.settingsOpen && state.settingsPage === 'system') refreshUpdateRow();
-}
-
-function applyUpdateProgress(data){
-  if(!data || typeof data !== 'object') return;
-  state.updateStatus = 'downloading';
-  const percent = Number(data.percent);
-  state.updatePercent = Number.isFinite(percent) ? Math.max(0, Math.min(100, Math.round(percent))) : 0;
   if(state.settingsOpen && state.settingsPage === 'system') refreshUpdateRow();
 }
 
@@ -9867,22 +9825,13 @@ async function checkUpdatesFromUi(){
   }
 }
 
-async function installUpdateFromUi(){
-  if(!updateBridgeReady() || typeof window.lumenDesktop.installUpdate !== 'function') return;
-  state.updateStatus = 'downloading';
-  state.updatePercent = 0;
-  refreshUpdateRow();
+async function openUpdatePageFromUi(){
+  if(!updateBridgeReady() || typeof window.lumenDesktop.openUpdatePage !== 'function') return;
   try{
-    const result = await window.lumenDesktop.installUpdate();
-    if(result && result.ok === false){
-      state.updateStatus = 'error';
-      state.updateError = result.error || 'download';
-      refreshUpdateRow();
-    }
+    const result = await window.lumenDesktop.openUpdatePage();
+    if(result && result.ok === false) showToast('无法打开发布页', 'info', null, null, 2200);
   }catch(error){
-    state.updateStatus = 'error';
-    state.updateError = 'download';
-    refreshUpdateRow();
+    showToast('无法打开发布页', 'info', null, null, 2200);
   }
 }
 
@@ -12303,7 +12252,7 @@ function markSegments(attr, value){
 
 els.settingsContent.addEventListener('click', event=>{
   if(event.target.closest('#updateActionBtn')){
-    if(state.updateStatus === 'available' && state.updateInstallable) installUpdateFromUi();
+    if(state.updateStatus === 'available') openUpdatePageFromUi();
     else checkUpdatesFromUi();
     return;
   }
@@ -13260,9 +13209,6 @@ initializeExperienceUi();
 
   if(dockLayer && typeof window.lumenDesktop.onUpdateStatus === 'function'){
     window.lumenDesktop.onUpdateStatus(data => applyUpdateState(data));
-  }
-  if(dockLayer && typeof window.lumenDesktop.onUpdateProgress === 'function'){
-    window.lumenDesktop.onUpdateProgress(data => applyUpdateProgress(data));
   }
   if(dockLayer && typeof window.lumenDesktop.getUpdateState === 'function'){
     window.lumenDesktop.getUpdateState().then(applyUpdateState).catch(()=>{});
