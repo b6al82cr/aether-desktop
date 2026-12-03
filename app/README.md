@@ -4,7 +4,7 @@
 
 ## 目录
 
-- `electron/`：主进程、preload、IPC、代理和系统集成。
+- `electron/`：主进程、preload、IPC、代理、更新检查和系统集成。
 - `native/`：C# 原生 helper 源码。`LumenSystem.cs` 给 Multi 版，`LumenSystemOne.cs` 给 One 版，`LumenWin32.cs` 负责任务栏和窗口操作，`TemperatureSensors.cs` 读取硬件温度。
 - `scripts/`：图标、原生 helper、便携版和安装包构建脚本。
 - `assets/`：图标和运行时资源。编译出来的 exe、ico 不提交。
@@ -45,6 +45,16 @@ npm run installer:multi
 - 主进程维护窗口命中区域、鼠标穿透、全屏判定、任务栏隐藏和 Dock 层级。
 - 原生 helper 的命令通过标准输出按行返回，主进程解析后再发给渲染层。
 - 代理面板只访问本机 `127.0.0.1` 上的控制端口，不读取或上传订阅内容。
+
+## 发布更新
+
+设置里的“软件更新”读取 `b6al82cr/aether-desktop` 的 GitHub Releases。发版时：
+
+1. 同时修改 `app/package.json` 和根目录 `package.json` 的版本号。
+2. 构建 One 与 Multi 两个安装包。
+3. 创建 tag（例如 `v1.2.0`）并发布 Release，上传两个安装包。上传时建议把文件名写成 `Aether-Desktop-One-Setup-<版本>.exe` 和 `Aether-Desktop-Multi-Setup-<版本>.exe`；GitHub 会把空格换成点，客户端匹配时会忽略空格、点和连字符。
+
+只有当 Release 的版本高于当前版本时才会提示更新；找不到对应 edition 的安装包会显示错误，不会下载别的文件。
 
 ## 许可证
 

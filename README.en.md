@@ -4,7 +4,7 @@
 
 Aether Desktop organizes the Windows 10 and Windows 11 desktop. It gathers the apps you use, the windows currently open and a set of system switches into a dock at the bottom of the screen. There is a launchpad on `Alt+Space`, plus weather, clock, calendar, performance and to-do widgets you can place anywhere on the desktop. The program runs in its own transparent windows and leaves Explorer and system files alone.
 
-Version 1.1.53, built on Electron 45. Access to windows, the tray, audio, wireless and sensors comes from the C# helpers in `app/native`.
+Version 1.2.0, built on Electron 45. Access to windows, the tray, audio, wireless and sensors comes from the C# helpers in `app/native`.
 
 ## Features
 
@@ -79,6 +79,10 @@ Settings → Desktop widgets lets you choose what to show. Outside Settings, wid
 
 Click the running drawer button on the right side of the Dock. A two-column panel opens. The left side lists open windows; click a card to switch to that window, or use the close button on the card to end the app. The right side holds volume, brightness, Wi-Fi, Bluetooth, airplane mode, Bluetooth battery levels and recent reminders.
 
+### Software updates
+
+Software updates sit at the top of Settings → System. After launch, Aether checks GitHub Releases for a newer version. When one exists, the settings icon in the Dock turns red and shows a red dot. Open Settings → System and click "Update to x.y.z". Aether downloads the installer for the edition you run, quits, installs it silently and starts again.
+
 ### Network proxy
 
 Aether does not bundle a proxy client or a subscription. To use the proxy panel, install **Clash Verge Rev** or **Mihomo Party** and import your own subscription.
@@ -104,7 +108,7 @@ In Settings → Dock & Launchpad, turn on "Hide the Windows taskbar", then enabl
 - Development data: `%APPDATA%\LumenDesktop-Dev`
 - Logs: `logs/lumen.log` inside the user data directory. They stay on the machine, and Settings → Diagnostics can export them manually.
 
-There is no account system, and no configuration or usage data is uploaded. Weather and city lookup use public endpoints such as Open-Meteo and ipwho.is. The proxy panel only talks to the control port on `127.0.0.1`. QQ and WeChat notifications are read locally as well.
+There is no account system, and no configuration or usage data is uploaded. Update checks only read public GitHub Releases metadata and send nothing from this machine. Weather and city lookup use public endpoints such as Open-Meteo and ipwho.is. The proxy panel only talks to the control port on `127.0.0.1`. QQ and WeChat notifications are read locally as well.
 
 ## Project layout
 

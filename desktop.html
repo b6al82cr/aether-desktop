@@ -696,6 +696,17 @@ body.settings-open .dock-peek,body.dock-hidden .dock-peek{opacity:0;pointer-even
   box-shadow:0 0 18px rgba(255,59,48,.35),inset 0 0 12px rgba(255,59,48,.16);}
 .dock-item.has-notify .app-icon{box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 5px 12px rgba(0,0,0,.16),0 0 0 1.5px rgba(255,69,58,.6),0 0 16px rgba(255,59,48,.45);}
 .dock-item.has-notify .dock-label{color:#ff9e97;}
+/* 设置图标：检测到新版本时整个齿轮变红，并在角上显示红点 */
+.dock-item.has-update .settings-tile{color:#ff5a52;}
+.dock-item.has-update .settings-tile svg{filter:drop-shadow(0 0 7px rgba(255,59,48,.55)) drop-shadow(0 1px 1px rgba(0,0,0,.42));}
+body:is([data-theme="light"],[data-theme="ivory"]) .dock-item.has-update .settings-tile{color:#df2b21;}
+.dock-item.has-update .dock-label{color:#ff9e97;}
+.dock-update-dot{position:absolute;right:2px;top:2px;width:9px;height:9px;border-radius:50%;pointer-events:none;
+  background:radial-gradient(circle at 35% 30%,#fff,rgba(255,90,80,.9) 32%,rgba(200,10,10,.9));
+  border:1px solid rgba(255,255,255,.45);
+  box-shadow:0 0 8px rgba(255,59,48,.9),0 0 16px rgba(255,59,48,.5),inset 0 1px 0 rgba(255,255,255,.8);
+  animation:updateDotPulse 1.8s ease-in-out infinite;}
+@keyframes updateDotPulse{0%,100%{transform:scale(1);}50%{transform:scale(1.18);}}
 .dock-windows .settings-tile svg{width:calc(var(--dock-icon-size) * .42);height:calc(var(--dock-icon-size) * .42);stroke-width:2.3;}
 .dock-label{
   position:absolute;top:calc(100% + 8px);bottom:auto;left:50%;transform:translate(-50%,-4px);padding:0;
@@ -2310,6 +2321,13 @@ body[data-theme="ivory"] .file-path{color:#82745d;}
           <span class="settings-badge">应用</span>
         </div>
         <div class="settings-rows">
+          <div class="setting-row" data-card-label="软件更新 版本 检查更新 一键更新 新版本">
+            <div class="row-copy">
+              <h3>软件更新</h3>
+              <p id="updateStatusText">启动后会自动检查新版本。</p>
+            </div>
+            <div class="row-control"><button class="file-btn" type="button" id="updateActionBtn">检查更新</button></div>
+          </div>
           <div class="setting-row" data-card-label="开机自启 Windows 登录 启动 开机">
             <div class="row-copy"><h3>开机自启</h3><p>登录 Windows 后自动启动当前版本；开启一个版本会自动关闭另一个版本的开机自启。</p></div>
             <div class="row-control"><button class="switch" id="autoLaunchSwitch" type="button" data-auto-launch aria-checked="false" aria-label="开机自启"></button></div>
@@ -2644,6 +2662,13 @@ const state = {
   launchpadOpen:false,
   settingsOpen:false,
   settingsPage:'desktop',
+  updateStatus:'idle',
+  updateAvailable:false,
+  updateInstallable:true,
+  updateCurrentVersion:'',
+  updateLatest:'',
+  updatePercent:0,
+  updateError:'',
   category:'all',
   query:'',
   page:0,
@@ -3643,7 +3668,29 @@ for(const [zh,en,ja] of [
   ['自动隐藏 Dock','Auto-hide Dock','Dock を自動的に隠す'],
   ['蓝牙设置','Bluetooth settings','Bluetooth の設定'],
   ['设置分类','Settings categories','設定のカテゴリ'],
-  ['飞行模式设置','Airplane mode settings','機内モードの設定']
+  ['飞行模式设置','Airplane mode settings','機内モードの設定'],
+  ['软件更新','Software updates','ソフトウェア更新'],
+  ['当前版本','Current version','現在のバージョン'],
+  ['检查更新','Check for updates','アップデートを確認'],
+  ['正在检查…','Checking…','確認中…'],
+  ['正在检查新版本…','Checking for updates…','新しいバージョンを確認しています…'],
+  ['已是最新版本。','You are up to date.','最新バージョンです。'],
+  ['点击右侧按钮即可下载并安装。','Use the button on the right to download and install it.','右側のボタンからダウンロードしてインストールできます。'],
+  ['当前版本需要手动下载。','This build needs a manual download.','このビルドは手動でダウンロードする必要があります。'],
+  ['正在下载更新…','Downloading the update…','アップデートをダウンロードしています…'],
+  ['正在下载更新','Downloading update','アップデートをダウンロード中'],
+  ['正在下载…','Downloading…','ダウンロード中…'],
+  ['正在下载','Downloading','ダウンロード中'],
+  ['正在安装…','Installing…','インストール中…'],
+  ['下载完成，正在退出并安装新版本…','Download complete. Quitting to install the update…','ダウンロードが完了しました。終了してアップデートをインストールします…'],
+  ['更新失败，请检查网络后重试。','Update failed. Check your connection and try again.','更新に失敗しました。ネットワークを確認して再試行してください。'],
+  ['新版本已发布，但没有找到当前版本的安装包。','A new version was published, but no installer matches this edition.','新しいバージョンが公開されていますが、このエディション用のインストーラーが見つかりません。'],
+  ['启动后会自动检查新版本。','Updates are checked automatically after launch.','起動後に新しいバージョンを自動で確認します。'],
+  ['更新到','Update to','アップデート'],
+  ['请手动下载','Download manually','手動でダウンロード'],
+  ['重试','Retry','再試行'],
+  ['浏览器原型无法检查更新。','Updates cannot be checked in the browser prototype.','ブラウザ版ではアップデートを確認できません。'],
+  ['设置（有可用更新）','Settings (update available)','設定（アップデートあり）']
 ]){I18N_TEXT.en[zh]=en;I18N_TEXT.ja[zh]=ja;}
 
 // 简体 → 繁体：逐字映射 + 常见词修正，避免“后台/复制/里面”等上下文误转。
@@ -4029,6 +4076,8 @@ const els = {
   settingsTabs: document.getElementById('settingsTabs'),
   settingsSearchInput: document.getElementById('settingsSearchInput'),
   settingsContent: document.getElementById('settingsContent'),
+  updateStatusText: document.getElementById('updateStatusText'),
+  updateActionBtn: document.getElementById('updateActionBtn'),
   widgetSettingsGrid: document.getElementById('widgetSettingsGrid'),
   settingsEmptyFilter: document.getElementById('settingsEmptyFilter'),
   dockSizeRange: document.getElementById('dockSizeRange'),
@@ -5259,8 +5308,9 @@ function renderDock(enteringId=null){
       ${state.notifyDot ? '<span class="dock-notify-dot" aria-hidden="true"></span>' : ''}
       <span class="dock-label">运行收纳</span>
     </button>`)}
-    ${slot(`<button class="dock-item${state.settingsOpen?' active':''}" type="button" data-dock-action="settings" aria-label="设置" aria-pressed="${state.settingsOpen}">
+    ${slot(`<button class="dock-item${state.settingsOpen?' active':''}${state.updateAvailable?' has-update':''}" type="button" data-dock-action="settings" aria-label="${state.updateAvailable?'设置（有可用更新）':'设置'}" aria-pressed="${state.settingsOpen}">
       <span class="settings-tile" aria-hidden="true">${SETTINGS_GEAR_SVG}</span>
+      ${state.updateAvailable?'<span class="dock-update-dot" aria-hidden="true"></span>':''}
       <span class="dock-label">设置</span>
     </button>`)}
     ${slot(`<button class="dock-item dock-trash" type="button" data-dock-action="trash" aria-label="回收站">
@@ -9705,6 +9755,137 @@ function handleSwitch(key, on){
 
 const SETTINGS_TITLES = {desktop:'桌面美化', dock:'Dock 与启动台', widgets:'桌面组件', shortcuts:'快捷键', system:'系统', diagnostics:'诊断与日志'};
 
+function updateBridgeReady(){
+  return Boolean(window.lumenDesktop && typeof window.lumenDesktop.checkForUpdates === 'function');
+}
+
+function updateStatusLabel(){
+  const latest = state.updateLatest;
+  switch(state.updateStatus){
+    case 'checking': return tr('正在检查新版本…');
+    case 'latest': return tr('已是最新版本。');
+    case 'available': {
+      const message = state.updateInstallable
+        ? tr('点击右侧按钮即可下载并安装。')
+        : tr('当前版本需要手动下载。');
+      if(state.language === 'en') return `Version ${latest} is available. ${message}`;
+      if(state.language === 'ja') return `バージョン ${latest} が公開されています。${message}`;
+      return `发现新版本 ${latest}，${message}`;
+    }
+    case 'downloading': return state.updatePercent > 0
+      ? `${tr('正在下载更新')} ${state.updatePercent}%`
+      : tr('正在下载更新…');
+    case 'installing': return tr('下载完成，正在退出并安装新版本…');
+    case 'error': return state.updateError === 'no-asset'
+      ? tr('新版本已发布，但没有找到当前版本的安装包。')
+      : tr('更新失败，请检查网络后重试。');
+    default:
+      return updateBridgeReady() ? tr('启动后会自动检查新版本。') : tr('浏览器原型无法检查更新。');
+  }
+}
+
+function refreshUpdateRow(){
+  if(els.updateStatusText){
+    const period = state.language === 'en' ? '. ' : '。';
+    const prefix = state.updateCurrentVersion ? `${tr('当前版本')} ${state.updateCurrentVersion}${period}` : '';
+    els.updateStatusText.textContent = prefix + updateStatusLabel();
+  }
+  const button = els.updateActionBtn;
+  if(!button) return;
+  button.classList.remove('primary');
+  button.disabled = false;
+  if(!updateBridgeReady()){
+    button.disabled = true;
+    button.textContent = tr('检查更新');
+    return;
+  }
+  if(state.updateStatus === 'checking'){
+    button.disabled = true;
+    button.textContent = tr('正在检查…');
+  }else if(state.updateStatus === 'downloading'){
+    button.disabled = true;
+    button.textContent = state.updatePercent > 0 ? `${tr('正在下载')} ${state.updatePercent}%` : tr('正在下载…');
+  }else if(state.updateStatus === 'installing'){
+    button.disabled = true;
+    button.textContent = tr('正在安装…');
+  }else if(state.updateStatus === 'available' && state.updateInstallable){
+    button.classList.add('primary');
+    button.textContent = state.language === 'ja'
+      ? `${state.updateLatest} に更新`
+      : `${tr('更新到')} ${state.updateLatest}`;
+  }else if(state.updateStatus === 'available'){
+    button.disabled = true;
+    button.textContent = tr('请手动下载');
+  }else if(state.updateStatus === 'error'){
+    button.textContent = tr('重试');
+  }else{
+    button.textContent = tr('检查更新');
+  }
+}
+
+function syncEditionLabel(){
+  const label = state.updateCurrentVersion ? `${EDITION_NAME} ${state.updateCurrentVersion}` : EDITION_NAME;
+  document.querySelectorAll('[data-edition-name]').forEach(node=>{ node.textContent = label; });
+}
+
+function applyUpdateState(data){
+  if(!data || typeof data !== 'object') return;
+  const wasAvailable = Boolean(state.updateAvailable);
+  state.updateStatus = typeof data.status === 'string' ? data.status : 'idle';
+  state.updateAvailable = Boolean(data.available);
+  state.updateInstallable = data.installable !== false;
+  state.updateCurrentVersion = data.currentVersion || state.updateCurrentVersion;
+  state.updateLatest = data.latestVersion || '';
+  state.updateError = data.error || '';
+  syncEditionLabel();
+  if(state.updateStatus !== 'downloading') state.updatePercent = 0;
+  if(wasAvailable !== state.updateAvailable && IS_DOCK_LAYER){
+    try{ renderDock(); }catch(error){}
+  }
+  if(state.settingsOpen && state.settingsPage === 'system') refreshUpdateRow();
+}
+
+function applyUpdateProgress(data){
+  if(!data || typeof data !== 'object') return;
+  state.updateStatus = 'downloading';
+  const percent = Number(data.percent);
+  state.updatePercent = Number.isFinite(percent) ? Math.max(0, Math.min(100, Math.round(percent))) : 0;
+  if(state.settingsOpen && state.settingsPage === 'system') refreshUpdateRow();
+}
+
+async function checkUpdatesFromUi(){
+  if(!updateBridgeReady()) return;
+  state.updateStatus = 'checking';
+  state.updateError = '';
+  refreshUpdateRow();
+  try{
+    applyUpdateState(await window.lumenDesktop.checkForUpdates());
+  }catch(error){
+    state.updateStatus = 'error';
+    state.updateError = 'network';
+    refreshUpdateRow();
+  }
+}
+
+async function installUpdateFromUi(){
+  if(!updateBridgeReady() || typeof window.lumenDesktop.installUpdate !== 'function') return;
+  state.updateStatus = 'downloading';
+  state.updatePercent = 0;
+  refreshUpdateRow();
+  try{
+    const result = await window.lumenDesktop.installUpdate();
+    if(result && result.ok === false){
+      state.updateStatus = 'error';
+      state.updateError = result.error || 'download';
+      refreshUpdateRow();
+    }
+  }catch(error){
+    state.updateStatus = 'error';
+    state.updateError = 'download';
+    refreshUpdateRow();
+  }
+}
+
 function switchSettingsPage(page){
   if(!SETTINGS_TITLES[page]) return;
   state.settingsPage = page;
@@ -9718,7 +9899,13 @@ function switchSettingsPage(page){
   });
   els.settingsTitle.textContent = tr(SETTINGS_TITLES[page]);
   if(page === 'widgets') renderWidgetSettings();
-  if(page === 'system') refreshAutoLaunch();
+  if(page === 'system'){
+    refreshAutoLaunch();
+    refreshUpdateRow();
+    if(window.lumenDesktop && typeof window.lumenDesktop.getUpdateState === 'function'){
+      window.lumenDesktop.getUpdateState().then(applyUpdateState).catch(()=>{});
+    }
+  }
   applySettingsFilter();
 }
 
@@ -9771,6 +9958,7 @@ function openSettings(page='desktop'){
   }
   els.settingsSearchInput.value = '';
   syncSwitches();
+  syncEditionLabel();
   refreshAutoLaunch();
   switchSettingsPage(page);
   window.setTimeout(()=>{
@@ -12114,6 +12302,11 @@ function markSegments(attr, value){
 }
 
 els.settingsContent.addEventListener('click', event=>{
+  if(event.target.closest('#updateActionBtn')){
+    if(state.updateStatus === 'available' && state.updateInstallable) installUpdateFromUi();
+    else checkUpdatesFromUi();
+    return;
+  }
   if(event.target.closest('[data-rescue-app]')){
     if(window.lumenDesktop && window.lumenDesktop.rescue) window.lumenDesktop.rescue();
     showToast('正在重置界面与鼠标穿透…', 'info', null, null, 1800);
@@ -13063,6 +13256,16 @@ initializeExperienceUi();
       qsFlyoutData = data;
       renderQsFlyout();
     });
+  }
+
+  if(dockLayer && typeof window.lumenDesktop.onUpdateStatus === 'function'){
+    window.lumenDesktop.onUpdateStatus(data => applyUpdateState(data));
+  }
+  if(dockLayer && typeof window.lumenDesktop.onUpdateProgress === 'function'){
+    window.lumenDesktop.onUpdateProgress(data => applyUpdateProgress(data));
+  }
+  if(dockLayer && typeof window.lumenDesktop.getUpdateState === 'function'){
+    window.lumenDesktop.getUpdateState().then(applyUpdateState).catch(()=>{});
   }
 
   if(dockLayer){
